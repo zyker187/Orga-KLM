@@ -79,29 +79,51 @@ function loot(k){const objs=cat('obj').filter(o=>o.s===k||o.s==='both');
  <h2>Revendre un objet</h2><div class="f">${items(cat('obj').filter(o=>stock(k)[o.id]>0))}${members('sm','Vendeur')}${inp('q','Quantité','number',1)}${inp('pu','Prix unitaire (vide = tarif)','number')}${btn('sell','Vendre',k)}</div>
  <h2>Historique</h2>${history(o=>o.t===k)}`}
 
+const STAT=['Disponible','Sorti','À réparer','En fourrière'],USE=[['OP','OP'],['Rendez-vous','Rendez-vous']];
+const so=(a,cur)=>a.map(([v,t])=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(t)}</option>`).join('');
+const vsel=(id,f,a,cur)=>`<select data-vf="${id}|${f}" aria-label="${f}">${so(a,cur)}</select>`;
+const vtxt=(id,f,v)=>`<input data-vf="${id}|${f}" value="${esc(v)}" aria-label="${f}">`;
+const stOpts=cur=>(STAT.includes(cur)||!cur?STAT:[...STAT,cur]).map(x=>[x,x]);
+const vform=()=>`<div class="f">${inp('vn','Modèle')}${inp('vp','Plaque')}${sel('vk','Usage',USE)}${btn('vadd','Ajouter le véhicule')}</div>`;
 const V={
-home(){const sum=t=>total(o=>o.t===t);return `<img class="hero" src="${HERO}" alt="Kilimanjaro, Kili"><div class="k">${[['Trésorerie',total()],['Drogues (solde)',sum('drug')],['Activités',sum('act')],['Braquages',sum('bra')],['Logistique',sum('log')]].map(([l,n])=>`<div>${l}<span class="big">${money(n)}</span></div>`).join('')}</div>
+home(){const sum=t=>total(o=>o.t===t);return `<img class="hero" src="${HERO}" alt="Kilimanjaro, Kili"><div class="k">${[['Trésorerie',total()],['Drogues (solde)',sum('drug')],['Activités',sum('act')],['Braquages',sum('bra')],['Armes (achats)',sum('wbuy')],['Logistique',sum('log')]].map(([l,n])=>`<div>${l}<span class="big">${money(n)}</span></div>`).join('')}</div>
  <h2>Recette ou dépense diverse</h2><div class="f">${sel('way','Type',[['1','Recette'],['-1','Dépense']])}${inp('why','Motif')}${members()}${inp('amt','Montant ($)','number')}${btn('misc','Enregistrer')}</div><h2>Journal comptable</h2>${history(o=>o.t!=='arm')}`},
 drug(){return `<div class="f">${items(cat('drug'))}${members()}${inp('q','Pochons','number',1)}${inp('pu','Prix unitaire (vide = tarif)','number')}${btn('dbuy','Acheter')}${btn('dsell','Vendre')}</div><h2>Stock de pochons</h2>${stockT('drug',cat('drug'))}<h2>Historique</h2>${history(o=>o.t==='drug')}`},
 act:()=>loot('act'),bra:()=>loot('bra'),
-arm(){const free=list('weapons').filter(w=>!w.m);return `<h2>Enregistrer une arme</h2><div class="f">${sel('model','Modèle',cat('weapon').map(o=>[o.n,o.n]))}${inp('sn','Numéro de série')}${btn('wadd','Ajouter à l’armurerie')}</div>
- <h2>Attribuer</h2><div class="f">${sel('wid','Arme disponible',free.map(w=>[w.id,w.model+' ('+w.sn+')']))}${members()}${cat('mag').map(o=>inp('g_'+o.id,'Chargeurs '+esc(o.n),'number')).join('')}${btn('give','Attribuer')}</div>
- <h2>Armurerie</h2>${table(['Modèle','Série','Détenteur','Chargeurs','',''],list('weapons').map(w=>[esc(w.model),esc(w.sn),w.m?esc(mem(w.m)):'Disponible',esc(Object.entries(w.mags||{}).map(([i,q])=>q+' × '+name(i)).join(', ')),w.m?btn('back','Restituer',w.id):'',del('weapons',w.id)]))}<h2>Mouvements</h2>${history(o=>o.t==='arm')}`},
+arm(){const A=list('weapons').filter(a=>a.wid).sort((a,b)=>(b.at||0)-(a.at||0)),st=stock('arm'),W=cat('weapon'),M=cat('mag'),pr=id=>+({...D,...S.cat}[id]?.buy)||0,
+ units=A.filter(a=>a.st==='stock'&&a.sn),cnt=id=>units.filter(a=>a.wid===id).length,
+ out=A.filter(a=>a.st==='out'),lost=A.filter(a=>a.st==='lost'),lv=lost.reduce((t,a)=>t+(+a.val||0),0),inStock=units.length,
+ avail=[...units].sort((a,b)=>name(a.wid).localeCompare(name(b.wid))||a.sn.localeCompare(b.sn)).map(a=>[a.id,a.sn+' — '+name(a.wid)]),
+ rg=(a,o)=>`${a.mags?.[o.id]||0} → <input type="number" min="0" style="width:64px" id="rg_${a.id}_${o.id}" value="${a.mags?.[o.id]||0}" aria-label="Chargeurs ${esc(o.n)} rendus">`;
+ return `<div class="k"><div>Armes en stock<span class="big">${inStock}</span></div><div>Armes attribuées<span class="big">${out.length}</span></div><div>Armes perdues<span class="big">${lost.length}</span></div><div>Montant des armes perdues<span class="big">${money(lv)}</span></div></div>
+ <h2>Entrée en stock</h2><div class="f">${items([...W,...M])}${inp('q','Quantité','number',1)}<div id="sn" style="display:contents"></div>${btn('astock','Ajouter au stock')}</div>
+ <h2>Stock d’armes et de chargeurs</h2>${table(['Article','Type','En stock','N° de série','Valeur'],[...W.map(o=>[o,'Arme']),...M.map(o=>[o,'Chargeur'])].map(([o,t])=>{const n=t=='Arme'?cnt(o.id):(st[o.id]||0);return [esc(o.n),t,n,t=='Arme'?esc(units.filter(a=>a.wid===o.id).map(a=>a.sn).join(', '))||'—':'—',money(n*pr(o.id))]}))}
+ <h2>Attribuer une arme</h2><div class="f">${members('am')}${sel('aw','N° de série',[['','Choisir'],...avail])}${M.map(o=>inp('ag_'+o.id,'Chargeurs '+esc(o.n),'number')).join('')}${btn('agive','Attribuer')}</div>
+ <h2>Armes attribuées : restitution ou perte</h2><p>Les chargeurs rendus sont modifiables avant de valider.</p>${table(['Date','Membre','N° de série','Arme',...M.map(o=>'Chargeurs '+esc(o.n)+' (remis → rendus)'),'Action'],out.map(a=>[a.d,esc(mem(a.m)),esc(a.sn||'—'),esc(name(a.wid)),...M.map(o=>rg(a,o)),btn('aback','Restituer',a.id,'')+' '+btn('alost','Perdue',a.id,'x')]))}
+ <h2>Armes perdues</h2>${table(['Date','Membre','N° de série','Arme','Valeur',''],lost.map(a=>[a.d2||a.d,esc(mem(a.m)),esc(a.sn||'—'),esc(name(a.wid)),money(a.val),del('weapons',a.id)]))}
+ <h2>Mouvements</h2>${history(o=>o.t==='arm'||o.t==='wbuy')}`},
 log(){const a=[...cat('log'),...cat('mag'),...cat('weapon')];return `<div class="f">${items(a)}${members()}${inp('q','Quantité','number',1)}${inp('pu','Prix unitaire (vide = tarif)','number')}${btn('lbuy','Acheter')}${btn('luse','Sortir du stock')}</div><h2>Stock logistique</h2>${stockT('log',a)}<h2>Historique</h2>${history(o=>o.t==='log')}`},
-veh(){return `<div class="f">${inp('vn','Modèle')}${inp('vp','Plaque')}${sel('vk','Usage',[['OP','OP'],['Rendez-vous','Rendez-vous']])}${members('m','Responsable')}${inp('vpr','Prix ($)','number')}${sel('vs','État',[['Disponible','Disponible'],['Sorti','Sorti'],['Fourrière','Fourrière'],['Détruit','Détruit']])}${btn('vadd','Ajouter le véhicule')}</div>${['OP','Rendez-vous'].map(k=>`<h2>Véhicules ${k=='OP'?'OP':'de rendez-vous'}</h2>`+table(['Modèle','Plaque','Responsable','Prix','État',''],list('veh').filter(v=>v.k===k).map(v=>[esc(v.n),esc(v.p),esc(mem(v.m)),money(v.price),btn('vstate',esc(v.s),v.id,''),del('veh',v.id)]))).join('')}`},
+veh(){const L=list('veh');return `<div class="k">${STAT.map(x=>`<div>${x}<span class="big">${L.filter(v=>v.s===x).length}</span></div>`).join('')}</div><h2>Ajouter un véhicule</h2>${vform()}${USE.map(([k,t])=>`<h2>Véhicules ${k=='OP'?'OP':'de rendez-vous'}</h2>`+table(['Modèle','Plaque','Responsable','État',''],L.filter(v=>v.k===k).map(v=>[esc(v.n),esc(v.p),vsel(v.id,'m',[['','—'],...list('members').map(m=>[m.id,m.n])],v.m||''),vsel(v.id,'s',stOpts(v.s),v.s),del('veh',v.id)]))).join('')}`},
 rank(){const r=list('members').map(m=>{const g=t=>total(o=>o.m===m.id&&o.cash>0&&o.t===t);const a=[g('drug'),g('act'),g('bra')];return{m,a,s:a[0]+a[1]+a[2]}}).sort((a,b)=>b.s-a.s);
  return `<div class="f">${inp('mn','Nom du membre')}${inp('mg','Grade')}${btn('madd','Ajouter le membre')}<span>${r.length} / 25 membres</span></div><h2>Classement par argent amassé</h2>${table(['Rang','Membre','Grade','Drogues','Activités','Braquages','Total',''],r.map((x,i)=>[['🥇','🥈','🥉'][i]||i+1,esc(x.m.n),esc(x.m.g),...x.a.map(money),`<b>${money(x.s)}</b>`,del('members',x.m.id)]))}`},
 cal(){const[y,m]=month.split('-').map(Number),pad=(new Date(y,m-1,1).getDay()+6)%7,n=new Date(y,m,0).getDate(),ev=list('events').sort((a,b)=>(a.d+a.h).localeCompare(b.d+b.h));
  let g=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(x=>`<b>${x}</b>`).join('')+'<span></span>'.repeat(pad);
  for(let i=1;i<=n;i++){const d=month+'-'+String(i).padStart(2,'0');g+=`<div data-a="day" data-x="${d}">${i}${ev.filter(e=>e.d===d).map(e=>`<span class="e">${esc(e.h)} ${esc(e.n)}</span>`).join('')}</div>`}
  return `<div class="f">${inp('ed','Date','date',today())}${inp('eh','Heure','time','21:00')}${inp('en','Objet')}${inp('ep','Lieu')}${members()}${btn('eadd','Fixer le rendez-vous')}</div><h2>${btn('mo','‹','-1','')} ${new Date(y,m-1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'})} ${btn('mo','›','1','')}</h2><div class="cal">${g}</div><h2>Rendez-vous</h2>${table(['Date','Heure','Objet','Lieu','Membre',''],ev.filter(e=>e.d.startsWith(month)).map(e=>[esc(e.d),esc(e.h),esc(e.n),esc(e.p),esc(mem(e.m)),del('events',e.id)]))}`},
-price(){const G={obj:'Objets',drug:'Drogues',weapon:'Armes',mag:'Chargeurs',log:'Logistique'};
- return `<div class="f">${sel('ng','Catégorie',Object.entries(G))}${inp('nn','Nom')}${sel('ns','Objet trouvé en',[['both','Les deux'],['act','Activités'],['bra','Braquages']])}${btn('cadd','Ajouter l’article')}</div>${Object.entries(G).map(([g,l])=>`<h2>${l}</h2>`+table(['Article','Achat ($)','Revente ($)',''],cat(g).map(o=>[esc(o.n),...['buy','sell'].map(f=>`<input type="number" min="0" aria-label="${f} ${esc(o.n)}" data-price="${esc(o.id)}|${f}" value="${+o[f]||0}">`),btn('cdel','Supprimer',o.id,'x')]))).join('')}<h2>Flotte de véhicules</h2>${table(['Véhicule','Usage','Prix'],list('veh').map(v=>[esc(v.n),esc(v.k),money(v.price)]))}`}};
+price(){const G={obj:'Objets',drug:'Drogues',weapon:'Armes',mag:'Chargeurs',log:'Logistique'},L=list('veh');
+ const px=(o,f)=>`<input type="number" min="0" aria-label="${f} ${esc(o.n)}" data-price="${esc(o.id)}|${f}" value="${+o[f]||0}">`,nm=o=>`<input data-cf="${esc(o.id)}|n" value="${esc(o.n)}" aria-label="Nom">`,x=o=>btn('cdel','Supprimer',o.id,'x');
+ const sec={obj:o=>[nm(o),vsel(o.id,'s',[['both','Les deux'],['act','Activités'],['bra','Braquages']],o.s||'both').replace('data-vf','data-cf'),px(o,'buy'),px(o,'sell'),x(o)],weapon:o=>[nm(o),px(o,'buy'),x(o)]};
+ const head={obj:['Objet','Trouvé en','Achat ($)','Revente ($)',''],weapon:['Arme','Prix ($)','']};
+ return `<h2>Ajouter un article</h2><div class="f">${sel('ng','Catégorie',Object.entries(G))}${inp('nn','Nom')}${sel('ns','Objet trouvé en',[['both','Les deux'],['act','Activités'],['bra','Braquages']])}${btn('cadd','Ajouter l’article')}</div>${Object.entries(G).map(([g,l])=>`<h2>${l}</h2>`+table(head[g]||['Article','Achat ($)','Revente ($)',''],cat(g).map(sec[g]||(o=>[nm(o),px(o,'buy'),px(o,'sell'),x(o)])))).join('')}<h2>Flotte de véhicules</h2>${vform()}${table(['Modèle','Plaque','Usage','État',''],L.map(v=>[vtxt(v.id,'n',v.n),vtxt(v.id,'p',v.p),vsel(v.id,'k',USE,v.k),vsel(v.id,'s',stOpts(v.s),v.s),del('veh',v.id)]))}`}};
 const TABS={home:'Tableau de bord',drug:'Drogues',act:'Activités',bra:'Braquages',arm:'Armes',log:'Logistique',veh:'Véhicules',rank:'Membres et classement',cal:'Calendrier',price:'Tarifs'};
 function render(){const keep={},f=document.activeElement?.id;document.querySelectorAll('#v [id]').forEach(e=>keep[e.id]=e.value);
  $('nav').innerHTML=`<img src="${LOGO}" alt="Logo Kili">`+Object.entries(TABS).map(([k,t])=>`<button data-tab="${k}" class="${k==tab?'on':''}">${t}</button>`).join('');
  $('v').innerHTML=`<h1>${TABS[tab]}</h1>`+V[tab]();
- for(const[i,v]of Object.entries(keep)){const e=$(i);if(e&&v!==''&&(e.tagName!='SELECT'||[...e.options].some(o=>o.value===v)))e.value=v}if(f)$(f)?.focus()}
+ const back=ks=>{for(const[i,v]of Object.entries(keep)){if(ks&&!ks.includes(i))continue;const e=$(i);if(e&&v!==''&&(e.tagName!='SELECT'||[...e.options].some(o=>o.value===v)))e.value=v}};
+ if(tab=='arm'){back(['i','q']);syncSn()}back();if(f)$(f)?.focus()}
+function syncSn(){const box=$('sn');if(!box)return;const it={...D,...S.cat}[val('i')],n=it&&it.g==='weapon'?Math.min(50,num('q')):0,old=[...box.querySelectorAll('input')].map(e=>e.value);
+ box.innerHTML=Array.from({length:n},(_,k)=>`<label>N° de série ${k+1}<input id="sn_${k}" type="text" autocomplete="off" value="${esc(old[k]||'')}"></label>`).join('')}
+document.addEventListener('input',e=>{if(tab=='arm'&&(e.target.id=='q'||e.target.id=='i'))syncSn()});
 const need=(c,t)=>{if(!c)say(t);return c};
 const clear=()=>document.querySelectorAll('#v input:not([type=date]):not([type=time]):not([data-price])').forEach(e=>e.value=e.defaultValue);
 const qtys=(g,p)=>Object.fromEntries(cat(g).map(o=>[o.id,num(p+o.id)]).filter(x=>x[1]));
@@ -114,24 +136,33 @@ async function act(a,x){const m=val('m'),i=val('i'),q=num('q'),it={...D,...S.cat
   if(!need(!out||(stock(k)[i]||0)>=q,'Stock insuffisant'))return;
   const cash=a=='luse'?0:out?q*pu('sell'):-q*pu('buy');ok=await op({t,stock:k,m:who,label:a=='luse'?'Sortie':out?'Vente':'Achat',items:{[i]:out?-q:q},cash})}
  else if(a=='misc'){if(need(num('amt')&&val('why'),'Indiquez un motif et un montant'))ok=await op({t:'misc',m,label:val('why'),cash:num('amt')*val('way')})}
- else if(a=='wadd'){if(need(val('sn')&&!list('weapons').some(w=>w.sn===val('sn')),'Numéro de série vide ou déjà utilisé'))ok=await put('weapons',uid(),{model:val('model'),sn:val('sn'),m:'',mags:{}})}
- else if(a=='give'||a=='back'){const w={...S.weapons[a=='give'?val('wid'):x]},id=a=='give'?val('wid'):x;if(!need(w.sn&&(a=='back'||m),'Choisissez une arme et un membre'))return;
-  const who=a=='give'?m:w.m;ok=await put('weapons',id,{...w,m:a=='give'?m:'',mags:a=='give'?qtys('mag','g_'):{}});if(ok)await op({t:'arm',m:who,label:(a=='give'?'Attribution ':'Restitution ')+w.model+' '+w.sn,items:a=='give'?qtys('mag','g_'):w.mags})}
- else if(a=='vadd'){if(need(val('vn'),'Indiquez le modèle'))ok=await put('veh',uid(),{n:val('vn'),p:val('vp'),k:val('vk'),m,price:num('vpr'),s:val('vs')})}
- else if(a=='vstate'){const s=['Disponible','Sorti','Fourrière','Détruit'],v=S.veh[x];await put('veh',x,{...v,s:s[(s.indexOf(v.s)+1)%4]})}
+ else if(a=='astock'){if(!need(it&&q&&q<=50,'Choisissez un article et une quantité (50 max)'))return;
+  if(it.g==='weapon'){const sn=Array.from({length:q},(_,k)=>val('sn_'+k)),low=sn.map(x=>x.toLowerCase()),used=new Set(list('weapons').filter(w=>w.sn).map(w=>w.sn.toLowerCase()));
+   if(!need(sn.every(Boolean),'Renseignez les '+q+' numéro(s) de série'))return;
+   if(!need(new Set(low).size==q,'Deux numéros de série sont identiques'))return;
+   if(!need(!low.some(x=>used.has(x)),'Un de ces numéros de série existe déjà'))return;
+   ok=true;for(const x of sn){if(!await put('weapons',uid(),{wid:i,sn:x,st:'stock',d:today(),at:Date.now()})){ok=false;break}}
+   if(ok)ok=await op({t:'arm',stock:'arm',label:'Entrée stock : '+sn.join(', '),items:{[i]:q},cash:0})}
+  else ok=await op({t:'arm',stock:'arm',label:'Entrée stock',items:{[i]:q},cash:0})}
+ else if(a=='agive'){const who=val('am'),id=val('aw'),u=S.weapons[id],mg=qtys('mag','ag_'),s=stock('arm');if(!need(who&&u,'Choisissez un membre et un numéro de série'))return;if(!need(u.st==='stock','Cette arme n’est plus en stock'))return;if(!need(Object.entries(mg).every(([k,v])=>(s[k]||0)>=v),'Stock de chargeurs insuffisant'))return;ok=await put('weapons',id,{...u,m:who,mags:mg,st:'out',d:today(),at:Date.now()});if(ok)await op({t:'arm',stock:'arm',m:who,label:'Attribution '+name(u.wid)+' n° '+u.sn,items:{[u.wid]:-1,...Object.fromEntries(Object.entries(mg).map(([k,v])=>[k,-v]))}})}
+ else if(a=='aback'||a=='alost'){const w=S.weapons[x];if(!w||w.st!=='out')return;const mg=qtys('mag','rg_'+x+'_'),lost=a=='alost',v=+({...D,...S.cat}[w.wid]?.buy)||0;const nd=lost?{...w,st:'lost',rm:mg,val:v,d2:today()}:w.sn?{wid:w.wid,sn:w.sn,st:'stock',d:today(),at:Date.now()}:{...w,st:'back',rm:mg,val:0,d2:today()};ok=await put('weapons',x,nd);if(ok)await op({t:'arm',stock:'arm',m:w.m,label:(lost?'Perte ':'Restitution ')+name(w.wid)+(w.sn?' n° '+w.sn:''),items:{...(lost?{}:{[w.wid]:1}),...mg}})}
+ else if(a=='vadd'){if(need(val('vn'),'Indiquez le modèle'))ok=await put('veh',uid(),{n:val('vn'),p:val('vp'),k:val('vk'),m:'',s:'Disponible'})}
  else if(a=='madd'){if(need(val('mn')&&list('members').length<25,'Nom vide ou 25 membres déjà inscrits'))ok=await put('members',uid(),{n:val('mn'),g:val('mg')})}
  else if(a=='eadd'){if(need(val('ed')&&val('en'),'Indiquez la date et l’objet'))ok=await put('events',uid(),{d:val('ed'),h:val('eh'),n:val('en'),p:val('ep'),m})}
  else if(a=='cadd'){if(need(val('nn'),'Indiquez un nom'))ok=await put('cat',uid(),{g:val('ng'),n:val('nn'),s:val('ns'),buy:0,sell:0})}
  else if(a=='cdel')ok=await put('cat',x,{...{...D,...S.cat}[x],del:true});
  else if(a=='day'){$('ed').value=x;$('en').focus()}
  else if(a=='mo'){const[y,mm]=month.split('-').map(Number);month=new Date(y,mm-1+ +x,15).toLocaleDateString('sv').slice(0,7);render()}
- if(ok&&a!='del'&&a!='cdel'){clear()}}
+ if(ok&&a!='del'&&a!='cdel'){clear();if(tab=='arm')syncSn()}}
 let busy=false;
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-tab]'),b=e.target.closest('[data-a]');
  if(t){tab=t.dataset.tab;$('v').innerHTML='';render();return}if(!b||busy)return;
- if((b.dataset.a=='del'||b.dataset.a=='cdel')&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Confirmer ?';return}
+ if((['del','cdel','alost'].includes(b.dataset.a))&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Confirmer ?';return}
  busy=true;try{await act(b.dataset.a,b.dataset.x)}finally{busy=false}});
-document.addEventListener('change',e=>{const p=e.target.dataset.price;if(p){const[id,f]=p.split('|');put('cat',id,{...{...D,...S.cat}[id],[f]:Math.max(0,+e.target.value||0)})}});
+document.addEventListener('change',e=>{const t=e.target.dataset,all={...D,...S.cat};
+ if(t.price){const[id,f]=t.price.split('|');put('cat',id,{...all[id],[f]:Math.max(0,+e.target.value||0)})}
+ if(t.cf){const[id,f]=t.cf.split('|'),v=e.target.value.trim();if(f=='n'&&!v){render();return}put('cat',id,{...all[id],[f]:v})}
+ if(t.vf){const[id,f]=t.vf.split('|');put('veh',id,{...S.veh[id],[f]:e.target.value.trim()})}});
 $('llogo').src=LOGO;
 $('login').addEventListener('submit',async e=>{e.preventDefault();$('err').textContent='';try{await signInWithEmailAndPassword(auth,val('email'),$('pass').value)}catch(x){$('err').textContent='Connexion impossible : '+x.code}});
 $('out').onclick=async()=>{await signOut(auth);location.reload()};
